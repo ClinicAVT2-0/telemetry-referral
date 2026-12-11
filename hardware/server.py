@@ -1,3 +1,5 @@
+import os
+
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -8,19 +10,27 @@ from mcp.server.mcpserver import MCPServer
 from clock import now_mono_us
 from guardrail import ClinicalAlert, ClinicalSafetyGuardrail
 from ring_buffer import CircularTelemetryBuffer
+from sources.ble_hardware import BleHardwareSource
 from sources.simulator import ScenarioName, SimulatedDeviceSource
 
 ecg_buffer = CircularTelemetryBuffer(sample_rate_hz=130.0, retention_seconds=3600)
 spo2_buffer = CircularTelemetryBuffer(sample_rate_hz=1.0, retention_seconds=3600)
 guardrail = ClinicalSafetyGuardrail()
-source = SimulatedDeviceSource(ecg_buffer=ecg_buffer, spo2_buffer=spo2_buffer, guardrail=guardrail)
+
+use_ble = os.getenv("CLINICAVT_HARDWARE", "sim").strip().lower() == "ble"
+if use_ble:
+    source = BleHardwareSource(ecg_buffer=ecg_buffer, spo2_buffer=spo2_buffer, guardrail=guardrail)
+else:
+    source = SimulatedDeviceSource(ecg_buffer=ecg_buffer, spo2_buffer=spo2_buffer, guardrail=guardrail)
+
 manual_alerts: list[ClinicalAlert] = []
 
 
 @asynccontextmanager
 async def lifespan(_app: MCPServer) -> AsyncIterator[None]:
     # Pre-seed a waiting-room SVT episode 4 minutes ago so retrospective queries work immediately
-    source.seed_retrospective_svt(minutes_ago=4.0, duration_sec=45)
+    if isinstance(source, SimulatedDeviceSource):
+        source.seed_retrospective_svt(minutes_ago=4.0, duration_sec=45)
     await source.start()
     try:
         yield
@@ -121,7 +131,7 @@ def dispatch_clinical_alert(
 def set_clinical_scenario(scenario: ScenarioName) -> dict:
     """Switches the simulated patient telemetry stream for client walkthrough demonstrations."""
     manual_alerts.clear()
-    source.set_scenario(scenario)
+    if isinstance(source, SimulatedDeviceSource): source.set_scenario(scenario)
     return {
         "status": "updated",
         "active_scenario": scenario,
