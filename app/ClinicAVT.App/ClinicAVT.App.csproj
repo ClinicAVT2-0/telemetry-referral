@@ -72,6 +72,11 @@
     <Exec Command="mklink /J &quot;$(TargetDir)corpora&quot; &quot;$(MSBuildProjectDirectory)\..\..\rag\corpora&quot;" />
   </Target>
 
+  <!-- Clinical pathway graphs, pathways\ beside the exe -->
+  <Target Name="LinkPathways" AfterTargets="Build" Condition="'$(LinkRepoFolders)' == 'true' And Exists('$(MSBuildProjectDirectory)\..\..\pathways') And !Exists('$(TargetDir)pathways')">
+    <Exec Command="mklink /J &quot;$(TargetDir)pathways&quot; &quot;$(MSBuildProjectDirectory)\..\..\pathways&quot;" />
+  </Target>
+
   <ItemGroup>
     <!-- MSIX logos, written by tools\make-logo-assets.ps1 -->
     <Content Include="Assets\*.png" />
