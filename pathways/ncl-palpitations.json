@@ -1,0 +1,738 @@
+{
+  "schema_version": "0.2",
+  "id": "ncl-palpitations",
+  "document": {
+    "title": "Palpitations Primary Care Protocol",
+    "issuer": "NCL CCG",
+    "source_file": "palpitations-primary-care-protocol.pdf",
+    "guideline_file": "palpitations-primary-care-protocol.pdf",
+    "pages": 1,
+    "version": "1.0",
+    "date": "Oct 2017",
+    "setting": "primary care",
+    "status": "past review date",
+    "review_warning": "NCL CCG is aware this pathway needs a review. When the expiry date passes, please use with discretion until an update is available. Next review due: Post Covid."
+  },
+  "extraction": {
+    "method": "vision model on rendered page + PDF text layer cross-check",
+    "model": "claude-opus-5-5",
+    "extracted_at": "2026-12-07",
+    "reviewed_by": null,
+    "review_status": "pending_clinical_review"
+  },
+  "selection": {
+    "summary": "Adult presenting with palpitations (awareness of the heart beating: racing, fluttering, skipped or extra beats).",
+    "cues": [
+      "palpitations",
+      "heart racing",
+      "heart is racing",
+      "skipped beats",
+      "skipped beat",
+      "missed beats",
+      "skips a beat",
+      "extra beats"
+    ]
+  },
+  "nodes": [
+    {
+      "id": "E1",
+      "type": "entry",
+      "text": "Patient presents with palpitations (subjective awareness of heart beating)"
+    },
+    {
+      "id": "H1",
+      "type": "assessment",
+      "text": "History",
+      "items": [
+        "Time of day",
+        "Frequency",
+        "Severity",
+        "Onset/ Offset",
+        "Associated symptoms",
+        "Triggers",
+        "Family history of sudden death <40 years",
+        "Provocation on exertion / stress / rest",
+        "Pre-existing cardiac condition",
+        "ETOH",
+        "Caffeine",
+        "Anxiety",
+        "Past medical history",
+        "Medication history"
+      ]
+    },
+    {
+      "id": "L1",
+      "type": "info",
+      "text": "Lifestyle advice pop-up. Make every contact count",
+      "items": [
+        "Smoking status = smoker?",
+        "Alcohol consumption = >14 units/wk",
+        "BMI / physical inactivity / diet = BMI ≥30, <150 mins PA/wk",
+        "Mental wellbeing = Signs of stress / anxiety"
+      ],
+      "terminal": true
+    },
+    {
+      "id": "X1",
+      "type": "assessment",
+      "text": "Examination",
+      "items": [
+        "Cardiovascular system",
+        "Blood pressure",
+        "New or existing murmur",
+        "Clinical features of heart failure",
+        "Thyroid exam if indicated"
+      ]
+    },
+    {
+      "id": "D1",
+      "type": "decision",
+      "text": "Does the patient have any of the following emergency red flags",
+      "items": [
+        "Current palpitations with chest pain",
+        "Respiratory distress",
+        "Haemodynamically unstable?"
+      ]
+    },
+    {
+      "id": "U1",
+      "type": "referral",
+      "urgency": "emergency",
+      "destination": "Cardiology",
+      "text": "Emergency referral to cardiology",
+      "terminal": true
+    },
+    {
+      "id": "D2",
+      "type": "decision",
+      "text": "Does the patient have any of the following red flags?",
+      "items": [
+        "Palpitations on exercise",
+        "Palpitations with syncope, chest pain or SOB",
+        "Family history of inherited heart disease / sudden arrhythmic death syndrome",
+        "High risk structural heart disease or high degree AV block"
+      ],
+      "flag_refs": [
+        "F2"
+      ]
+    },
+    {
+      "id": "U2",
+      "type": "referral",
+      "urgency": "urgent",
+      "destination": "Cardiology",
+      "text": "Urgent referral to cardiology",
+      "terminal": true
+    },
+    {
+      "id": "I1",
+      "type": "investigation",
+      "text": "Investigations: Pulse (character, rhythm), Bloods (FBC, TFTs, U+Es)",
+      "detail": "Consider Mg, Calcium and Ferritin"
+    },
+    {
+      "id": "I2",
+      "type": "investigation",
+      "text": "Record 12 lead ECG (if sustained) or 24hr tape (if skipped beats)"
+    },
+    {
+      "id": "B1",
+      "type": "info",
+      "text": "If other abnormality"
+    },
+    {
+      "id": "R1",
+      "type": "referral",
+      "urgency": "routine",
+      "destination": "Community cardiology clinic",
+      "text": "Refer to community cardiology clinic",
+      "terminal": true
+    },
+    {
+      "id": "B2",
+      "type": "info",
+      "text": "12-Lead ECG or 24-HR ECG normal"
+    },
+    {
+      "id": "B3",
+      "type": "info",
+      "text": "If atrial fibrillation"
+    },
+    {
+      "id": "X2",
+      "type": "redirect",
+      "text": "Atrial Fibrillation primary care protocol",
+      "terminal": true
+    },
+    {
+      "id": "D3",
+      "type": "decision",
+      "text": "Is there a benign physiologic cause for palpitations? E.g. anxiety / panic attack Thyroid dysfunction"
+    },
+    {
+      "id": "A1",
+      "type": "action",
+      "text": "Lifestyle advice reduction in ETOH Anxiety management signposting to prevention services. Treat underlying cause",
+      "terminal": true
+    },
+    {
+      "id": "D4",
+      "type": "decision",
+      "text": "Are there skipped beats in a stable person or sustained palpitations"
+    },
+    {
+      "id": "R2",
+      "type": "referral",
+      "urgency": "routine",
+      "destination": "Community cardiology clinic",
+      "text": "Refer to community cardiology clinic",
+      "terminal": true
+    },
+    {
+      "id": "B4",
+      "type": "info",
+      "text": ">5% unifocal OR >1% multifocal ectopics",
+      "flag_refs": [
+        "F3",
+        "F4"
+      ]
+    },
+    {
+      "id": "R3",
+      "type": "referral",
+      "urgency": "routine",
+      "destination": "Community cardiology clinic",
+      "text": "Refer to community cardiology clinic",
+      "terminal": true
+    },
+    {
+      "id": "B5",
+      "type": "info",
+      "text": "<5% unifocal ectopics",
+      "flag_refs": [
+        "F3",
+        "F4"
+      ]
+    },
+    {
+      "id": "A3",
+      "type": "prescribing",
+      "text": "Reassure, give lifestyle advice, reduction in ETOH Anxiety management Trial beta blocker",
+      "terminal": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "E1",
+      "to": "H1",
+      "label": null,
+      "condition": null,
+      "confidence": "high"
+    },
+    {
+      "from": "H1",
+      "to": "L1",
+      "label": null,
+      "condition": null,
+      "confidence": "medium",
+      "flag_refs": [
+        "F5"
+      ]
+    },
+    {
+      "from": "H1",
+      "to": "X1",
+      "label": null,
+      "condition": null,
+      "confidence": "high"
+    },
+    {
+      "from": "X1",
+      "to": "D1",
+      "label": null,
+      "condition": null,
+      "confidence": "high"
+    },
+    {
+      "from": "D1",
+      "to": "U1",
+      "label": "Yes",
+      "condition": null,
+      "confidence": "high",
+      "when": {
+        "var": "any_emergency_red_flag"
+      }
+    },
+    {
+      "from": "D1",
+      "to": "D2",
+      "label": "No",
+      "condition": null,
+      "confidence": "high",
+      "when": {
+        "not": {
+          "var": "any_emergency_red_flag"
+        }
+      }
+    },
+    {
+      "from": "D2",
+      "to": "U2",
+      "label": "Yes",
+      "condition": null,
+      "confidence": "high",
+      "when": {
+        "var": "any_red_flag"
+      }
+    },
+    {
+      "from": "D2",
+      "to": "I1",
+      "label": "No",
+      "condition": null,
+      "confidence": "high",
+      "when": {
+        "not": {
+          "var": "any_red_flag"
+        }
+      }
+    },
+    {
+      "from": "I1",
+      "to": "I2",
+      "label": null,
+      "condition": null,
+      "confidence": "high"
+    },
+    {
+      "from": "I2",
+      "to": "B1",
+      "label": null,
+      "condition": "ECG or tape shows another abnormality",
+      "confidence": "high",
+      "when": {
+        "var": "ecg_result",
+        "op": "==",
+        "value": "other abnormality"
+      }
+    },
+    {
+      "from": "I2",
+      "to": "B2",
+      "label": null,
+      "condition": "ECG or tape normal",
+      "confidence": "high",
+      "when": {
+        "var": "ecg_result",
+        "op": "==",
+        "value": "normal"
+      }
+    },
+    {
+      "from": "I2",
+      "to": "B3",
+      "label": null,
+      "condition": "ECG or tape shows atrial fibrillation",
+      "confidence": "high",
+      "when": {
+        "var": "ecg_result",
+        "op": "==",
+        "value": "atrial fibrillation"
+      }
+    },
+    {
+      "from": "B1",
+      "to": "R1",
+      "label": null,
+      "condition": null,
+      "confidence": "high"
+    },
+    {
+      "from": "B3",
+      "to": "X2",
+      "label": null,
+      "condition": null,
+      "confidence": "high"
+    },
+    {
+      "from": "B2",
+      "to": "D3",
+      "label": null,
+      "condition": null,
+      "confidence": "high"
+    },
+    {
+      "from": "D3",
+      "to": "A1",
+      "label": "Yes",
+      "condition": null,
+      "confidence": "high",
+      "when": {
+        "var": "benign_cause"
+      }
+    },
+    {
+      "from": "D3",
+      "to": "D4",
+      "label": "No",
+      "condition": null,
+      "confidence": "high",
+      "when": {
+        "not": {
+          "var": "benign_cause"
+        }
+      }
+    },
+    {
+      "from": "D4",
+      "to": "R2",
+      "label": "Sustained",
+      "condition": null,
+      "confidence": "high",
+      "when": {
+        "var": "palpitation_pattern",
+        "op": "==",
+        "value": "sustained"
+      }
+    },
+    {
+      "from": "D4",
+      "to": "B4",
+      "label": "Skipped",
+      "condition": ">5% unifocal or >1% multifocal ectopics",
+      "confidence": "high",
+      "when": {
+        "all": [
+          {
+            "var": "palpitation_pattern",
+            "op": "==",
+            "value": "skipped"
+          },
+          {
+            "var": "ectopic_burden",
+            "op": "==",
+            "value": "more than 5% unifocal or more than 1% multifocal"
+          }
+        ]
+      }
+    },
+    {
+      "from": "D4",
+      "to": "B5",
+      "label": "Skipped",
+      "condition": "<5% unifocal ectopics",
+      "confidence": "high",
+      "when": {
+        "all": [
+          {
+            "var": "palpitation_pattern",
+            "op": "==",
+            "value": "skipped"
+          },
+          {
+            "var": "ectopic_burden",
+            "op": "==",
+            "value": "less than 5% unifocal"
+          }
+        ]
+      }
+    },
+    {
+      "from": "B4",
+      "to": "R3",
+      "label": null,
+      "condition": null,
+      "confidence": "high"
+    },
+    {
+      "from": "B5",
+      "to": "A3",
+      "label": null,
+      "condition": null,
+      "confidence": "high"
+    }
+  ],
+  "inputs": {
+    "chest_pain_now": {
+      "type": "bool",
+      "source": "transcript",
+      "label": "Current palpitations with chest pain",
+      "question": "Does the patient have palpitations with chest pain now?",
+      "cues": [
+        "chest pain"
+      ],
+      "group": "Emergency red flags"
+    },
+    "respiratory_distress": {
+      "type": "bool",
+      "source": "transcript",
+      "label": "Respiratory distress",
+      "question": "Is the patient in respiratory distress?",
+      "cues": [
+        "respiratory distress",
+        "struggling to breathe",
+        "fighting for breath",
+        "can't get my breath"
+      ],
+      "group": "Emergency red flags"
+    },
+    "haemodynamically_unstable": {
+      "type": "bool",
+      "source": "transcript",
+      "label": "Haemodynamically unstable",
+      "question": "Is the patient haemodynamically unstable?",
+      "cues": [
+        "haemodynamically unstable",
+        "blood pressure is very low",
+        "in shock"
+      ],
+      "group": "Emergency red flags",
+      "neg_cues": [
+        "haemodynamically stable"
+      ]
+    },
+    "any_emergency_red_flag": {
+      "type": "bool",
+      "source": "derived",
+      "label": "Any emergency red flag present",
+      "expr": {
+        "any": [
+          {
+            "var": "chest_pain_now"
+          },
+          {
+            "var": "respiratory_distress"
+          },
+          {
+            "var": "haemodynamically_unstable"
+          }
+        ]
+      }
+    },
+    "on_exercise": {
+      "type": "bool",
+      "source": "transcript",
+      "label": "Palpitations on exercise",
+      "question": "Do the palpitations come on with exercise?",
+      "cues": [
+        "on exercise",
+        "when I exercise",
+        "when you exercise",
+        "during exercise",
+        "on exertion",
+        "when I exert myself",
+        "at the gym",
+        "when I run"
+      ],
+      "group": "Red flags"
+    },
+    "with_syncope_chest_pain_sob": {
+      "type": "bool",
+      "source": "transcript",
+      "label": "Palpitations with syncope, chest pain or shortness of breath",
+      "question": "Do the palpitations come with fainting, chest pain or shortness of breath?",
+      "cues": [
+        "blacked out",
+        "black out",
+        "fainted",
+        "faint",
+        "passed out",
+        "syncope",
+        "short of breath",
+        "shortness of breath",
+        "breathless",
+        "chest pain"
+      ],
+      "group": "Red flags"
+    },
+    "family_history": {
+      "type": "bool",
+      "source": "transcript",
+      "label": "Family history of inherited heart disease or sudden arrhythmic death",
+      "question": "Is there a family history of inherited heart disease or sudden arrhythmic death syndrome?",
+      "cues": [
+        "inherited heart",
+        "sudden death",
+        "died suddenly",
+        "sudden arrhythmic death",
+        "sudden cardiac death"
+      ],
+      "group": "Red flags"
+    },
+    "structural_or_av_block": {
+      "type": "bool",
+      "source": "transcript",
+      "label": "High risk structural heart disease or high degree AV block",
+      "question": "Does the patient have high risk structural heart disease or high degree AV block?",
+      "cues": [
+        "structural heart disease",
+        "heart condition",
+        "heart problems",
+        "heart block",
+        "AV block",
+        "cardiomyopathy",
+        "valve disease"
+      ],
+      "group": "Red flags"
+    },
+    "any_red_flag": {
+      "type": "bool",
+      "source": "derived",
+      "label": "Any red flag present",
+      "expr": {
+        "any": [
+          {
+            "var": "on_exercise"
+          },
+          {
+            "var": "with_syncope_chest_pain_sob"
+          },
+          {
+            "var": "family_history"
+          },
+          {
+            "var": "structural_or_av_block"
+          }
+        ]
+      }
+    },
+    "ecg_result": {
+      "type": "enum",
+      "values": [
+        "normal",
+        "atrial fibrillation",
+        "other abnormality"
+      ],
+      "source": "transcript",
+      "label": "12-lead ECG or 24-hour tape result",
+      "question": "What did the 12-lead ECG or 24-hour tape show: normal, atrial fibrillation, or another abnormality?",
+      "group": "Investigations",
+      "cues": {
+        "normal": [
+          "ECG was normal",
+          "ECG is normal",
+          "ECG came back normal",
+          "normal ECG",
+          "tape was normal",
+          "tape came back normal"
+        ],
+        "atrial fibrillation": [
+          "atrial fibrillation"
+        ],
+        "other abnormality": [
+          "ECG was abnormal",
+          "ECG is abnormal",
+          "abnormal ECG",
+          "heart block on"
+        ]
+      }
+    },
+    "benign_cause": {
+      "type": "bool",
+      "source": "transcript",
+      "label": "Benign physiological cause (anxiety, panic attacks, thyroid dysfunction)",
+      "question": "Does the patient have anxiety, panic attacks or a thyroid problem?",
+      "cues": [
+        "anxiety",
+        "anxious",
+        "panic attack",
+        "panic attacks",
+        "thyroid dysfunction",
+        "overactive thyroid",
+        "thyroid is overactive"
+      ],
+      "group": "Assessment"
+    },
+    "palpitation_pattern": {
+      "type": "enum",
+      "values": [
+        "sustained",
+        "skipped"
+      ],
+      "source": "transcript",
+      "label": "Skipped beats or sustained palpitations",
+      "question": "How does the patient describe the palpitations: \"skipped\" (skipped, missed or extra beats) or \"sustained\" (a fast or pounding heartbeat that carries on)?",
+      "group": "Presenting complaint",
+      "cues": {
+        "sustained": [
+          "sustained",
+          "races for",
+          "racing for",
+          "pounding for"
+        ],
+        "skipped": [
+          "skipped beat",
+          "skipped beats",
+          "skips a beat",
+          "missed beat",
+          "missed beats",
+          "misses a beat",
+          "extra beat",
+          "extra beats"
+        ]
+      }
+    },
+    "ectopic_burden": {
+      "type": "enum",
+      "values": [
+        "less than 5% unifocal",
+        "more than 5% unifocal or more than 1% multifocal"
+      ],
+      "source": "transcript",
+      "label": "Ectopic burden on the 24-hour tape",
+      "question": "What share of beats on the 24-hour tape were ectopics: less than 5% unifocal, or more than 5% unifocal / more than 1% multifocal?",
+      "group": "Investigations",
+      "cues": {
+        "less than 5% unifocal": [
+          "less than 5 percent",
+          "under 5 percent",
+          "fewer than 5 percent",
+          "less than 5%"
+        ],
+        "more than 5% unifocal or more than 1% multifocal": [
+          "more than 5 percent",
+          "over 5 percent",
+          "more than 5%",
+          "multifocal"
+        ]
+      }
+    }
+  },
+  "flags": [
+    {
+      "id": "F1",
+      "severity": "high",
+      "type": "currency",
+      "location": "document",
+      "text": "Version 1.0, October 2017, past its review date. The page carries the banner 'NCL CCG is aware this pathway needs a review' and 'Next review due: Post Covid'."
+    },
+    {
+      "id": "F2",
+      "severity": "medium",
+      "type": "ambiguity",
+      "location": "D1 vs D2",
+      "text": "Chest pain appears in both lists: 'Current palpitations with chest pain' is an emergency red flag and 'Palpitations with syncope, chest pain or SOB' is a red flag. The only difference stated is 'current'."
+    },
+    {
+      "id": "F3",
+      "severity": "medium",
+      "type": "internal_inconsistency",
+      "location": "B2 -> D4 -> B4/B5",
+      "text": "The ectopic-burden boxes are reached only through '12-Lead ECG or 24-HR ECG normal', yet they need the ectopic percentage from a 24-hour tape. This file reads it as: no abnormality other than ectopics."
+    },
+    {
+      "id": "F4",
+      "severity": "low",
+      "type": "gap",
+      "location": "B4, B5",
+      "text": "The thresholds leave gaps: exactly 5% unifocal ectopics, and multifocal ectopics of 1% or less, are covered by neither box."
+    },
+    {
+      "id": "F5",
+      "severity": "low",
+      "type": "ambiguity",
+      "location": "L1",
+      "text": "The lifestyle advice pop-up is joined to the History and Examination boxes by a bracket, not a labelled arrow. It is recorded as a side note to the history."
+    }
+  ]
+}
