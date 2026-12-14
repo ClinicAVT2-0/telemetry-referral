@@ -74,6 +74,6 @@ public partial class App : Application
         _closing = true;
         await shutdown.StopAsync();
         _window?.Close();
-        _services.Dispose();
+        await _services.DisposeAsync();
     }
 }

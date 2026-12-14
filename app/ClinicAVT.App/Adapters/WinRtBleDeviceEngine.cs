@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
@@ -99,7 +100,7 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
         }
     }
 
-    private async Task RunPolarSessionAsync(ulong btAddress)
+    private async Task RunPolarSessionAsync(ulong btAddress, CancellationToken ct = default)
     {
         BluetoothLEDevice? device = null;
         GattDeviceService? hrService = null;
@@ -118,26 +119,24 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
             };
 
             var servicesRes = await device.GetGattServicesForUuidAsync(HrServiceUuid, BluetoothCacheMode.Uncached);
-            hrService = servicesRes.Services.FirstOrDefault();
+            hrService = servicesRes.Services.Count > 0 ? servicesRes.Services[0] : null;
             if (hrService is null) return;
 
             var charsRes = await hrService.GetCharacteristicsForUuidAsync(HrMeasurementUuid, BluetoothCacheMode.Uncached);
-            hrChar = charsRes.Characteristics.FirstOrDefault();
+            hrChar = charsRes.Characteristics.Count > 0 ? charsRes.Characteristics[0] : null;
             if (hrChar is null) return;
 
             // Optional battery level
             var battSvcRes = await device.GetGattServicesForUuidAsync(GattServiceUuids.Battery, BluetoothCacheMode.Uncached);
-            if (battSvcRes.Services.FirstOrDefault() is { } battSvc)
+            if (battSvcRes.Services.Count > 0)
             {
-                using (battSvc)
+                using var battSvc = battSvcRes.Services[0];
+                var battCharRes = await battSvc.GetCharacteristicsForUuidAsync(BatteryLevelUuid, BluetoothCacheMode.Uncached);
+                if (battCharRes.Characteristics.Count > 0)
                 {
-                    var battCharRes = await battSvc.GetCharacteristicsForUuidAsync(BatteryLevelUuid, BluetoothCacheMode.Uncached);
-                    if (battCharRes.Characteristics.FirstOrDefault() is { } battChar)
-                    {
-                        var readRes = await battChar.ReadValueAsync(BluetoothCacheMode.Uncached);
-                        if (readRes.Status == GattCommunicationStatus.Success && readRes.Value.Length > 0)
-                            _polarBattery = readRes.Value.ToArray()[0];
-                    }
+                    var readRes = await battCharRes.Characteristics[0].ReadValueAsync(BluetoothCacheMode.Uncached);
+                    if (readRes.Status == GattCommunicationStatus.Success && readRes.Value.Length > 0)
+                        _polarBattery = readRes.Value.ToArray()[0];
                 }
             }
 
@@ -150,7 +149,7 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
                 _polarConnected = true;
                 LastError = null;
                 Updated?.Invoke(this, EventArgs.Empty);
-                await disconnected.Task;
+                await disconnected.Task.WaitAsync(ct);
             }
         }
         catch (Exception ex)
@@ -165,7 +164,7 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
             _polarConnected = false;
             _sqi = 0.0;
             Updated?.Invoke(this, EventArgs.Empty);
-            await Task.Delay(3000);
+            await Task.Delay(3000, ct);
             Interlocked.Exchange(ref _polarBusy, 0);
         }
     }
@@ -194,7 +193,7 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
         Updated?.Invoke(this, EventArgs.Empty);
     }
 
-    private async Task RunOmronSessionAsync(ulong btAddress)
+    private async Task RunOmronSessionAsync(ulong btAddress, CancellationToken ct = default)
     {
         BluetoothLEDevice? device = null;
         GattDeviceService? bpService = null;
@@ -208,24 +207,22 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
 
             // Write Current Time (0x2A2B) to satisfy Omron bonding handshake
             var ctsRes = await device.GetGattServicesForUuidAsync(GattServiceUuids.CurrentTime, BluetoothCacheMode.Uncached);
-            if (ctsRes.Services.FirstOrDefault() is { } ctsSvc)
+            if (ctsRes.Services.Count > 0)
             {
-                using (ctsSvc)
+                using var ctsSvc = ctsRes.Services[0];
+                var ctCharRes = await ctsSvc.GetCharacteristicsForUuidAsync(CurrentTimeUuid, BluetoothCacheMode.Uncached);
+                if (ctCharRes.Characteristics.Count > 0)
                 {
-                    var ctCharRes = await ctsSvc.GetCharacteristicsForUuidAsync(CurrentTimeUuid, BluetoothCacheMode.Uncached);
-                    if (ctCharRes.Characteristics.FirstOrDefault() is { } ctChar)
-                    {
-                        await ctChar.WriteValueAsync(BuildCurrentTimeBytes().AsBuffer(), GattWriteOption.WriteWithResponse);
-                    }
+                    await ctCharRes.Characteristics[0].WriteValueAsync(BuildCurrentTimeBytes().AsBuffer(), GattWriteOption.WriteWithResponse);
                 }
             }
 
             var bpSvcRes = await device.GetGattServicesForUuidAsync(BpServiceUuid, BluetoothCacheMode.Uncached);
-            bpService = bpSvcRes.Services.FirstOrDefault();
+            bpService = bpSvcRes.Services.Count > 0 ? bpSvcRes.Services[0] : null;
             if (bpService is null) return;
 
             var bpCharRes = await bpService.GetCharacteristicsForUuidAsync(BpMeasurementUuid, BluetoothCacheMode.Uncached);
-            bpChar = bpCharRes.Characteristics.FirstOrDefault();
+            bpChar = bpCharRes.Characteristics.Count > 0 ? bpCharRes.Characteristics[0] : null;
             if (bpChar is null) return;
 
             bpChar.ValueChanged += (_, args) =>
@@ -244,10 +241,10 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
             await bpChar.WriteClientCharacteristicConfigurationDescriptorAsync(
                 GattClientCharacteristicConfigurationDescriptorValue.Indicate);
 
-            var timeoutTask = Task.Delay(8000);
+            var timeoutTask = Task.Delay(8000, ct);
             if (await Task.WhenAny(received.Task, timeoutTask) == received.Task)
             {
-                await Task.Delay(1500); // Drain remaining queued cuff readings
+                await Task.Delay(1500, ct); // Drain remaining queued cuff readings
             }
         }
         catch (Exception ex)
@@ -258,7 +255,7 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
         {
             bpService?.Dispose();
             device?.Dispose();
-            await Task.Delay(6000);
+            await Task.Delay(6000, ct);
             Interlocked.Exchange(ref _omronBusy, 0);
         }
     }
@@ -361,7 +358,7 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
     }
 
     private static string FormatMac(ulong addr) =>
-        string.Join(":", Enumerable.Range(0, 6).Reverse().Select(i => ((addr >> (i * 8)) & 0xFF).ToString("X2")));
+        string.Join(":", Enumerable.Range(0, 6).Reverse().Select(i => ((addr >> (i * 8)) & 0xFF).ToString("X2", CultureInfo.InvariantCulture)));
 
     public async ValueTask DisposeAsync()
     {

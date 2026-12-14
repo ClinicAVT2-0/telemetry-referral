@@ -3,12 +3,13 @@ using System.Collections.Generic;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using ClinicAVT.App.Core.Common;
 using ClinicAVT.App.Core.Ports;
 using ClinicAVT.App.Core.Telemetry;
 
 namespace ClinicAVT.App.Adapters;
 
-public sealed class LocalTelemetryFeed : ITelemetryFeed, IDisposable
+public sealed class LocalTelemetryFeed : ITelemetryFeed, IAsyncDisposable
 {
     private readonly IDeviceEngine _engine;
     private readonly InProcessMcpTelemetryServer _mcpServer;
@@ -25,7 +26,7 @@ public sealed class LocalTelemetryFeed : ITelemetryFeed, IDisposable
     {
         _engine = engine;
         _mcpServer = mcpServer;
-        _engine.Updated += (_, e) => Updated?.Invoke(this, e);
+        _engine.Updated += OnEngineUpdated;
     }
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
@@ -42,11 +43,16 @@ public sealed class LocalTelemetryFeed : ITelemetryFeed, IDisposable
     public async Task<string> TriggerReadingAsync(string deviceType, CancellationToken cancellationToken = default) =>
         JsonSerializer.Serialize(await _engine.TriggerReadingAsync(deviceType, cancellationToken));
 
-    public void Dispose() => _ = DisposeAsync();
+    private void OnEngineUpdated(object? sender, EventArgs e) =>
+        Updated?.Invoke(this, e);
 
-    public async ValueTask DisposeAsync()
+
+    public ValueTask DisposeAsync()
     {
-        await _mcpServer.DisposeAsync();
-        await _engine.DisposeAsync();
+        _engine.Updated -= OnEngineUpdated;
+        return ValueTask.CompletedTask;
+
+        // await _mcpServer.DisposeAsync();
+        // await _engine.DisposeAsync();
     }
 }

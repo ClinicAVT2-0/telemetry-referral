@@ -1,8 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ClinicAVT.App.Adapters;
-using ClinicAVT.App.Core.Ports;
 using ClinicAVT.App.Platform;
+using ClinicAVT.App.Core.Ports;
+using ClinicAVT.App.Core.Telemetry;
 
 namespace ClinicAVT.App.Composition;
 

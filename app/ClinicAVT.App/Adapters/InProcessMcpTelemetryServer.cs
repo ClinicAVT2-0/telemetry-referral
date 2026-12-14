@@ -9,6 +9,7 @@ using ClinicAVT.App.Core.Telemetry;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Protocol.Types;
 using ModelContextProtocol.Server;
 
 namespace ClinicAVT.App.Adapters;
@@ -30,29 +31,52 @@ public sealed class InProcessMcpTelemetryServer : IAsyncDisposable
         builder.Services
             .AddMcpServer(options => options.ServerInfo = new() { Name = "ClinicAVT-BDRE", Version = "2.0.0" })
             .WithHttpTransport()
-            .WithResources<BdreMcpResources>()
-            .WithTools<BdreMcpTools>();
+            .WithTools<BdreMcpTools>()
+            .WithListResourcesHandler((ctx, token) =>
+            {
+                var result = new ListResourcesResult
+                {
+                    Resources =
+                    [
+                        new Resource { Uri = "medical://devices/registry", Name = "Device Registry", MimeType = "application/json" },
+                        new Resource { Uri = "medical://telemetry/vitals/latest", Name = "Latest Vitals", MimeType = "application/json" },
+                        new Resource { Uri = "medical://telemetry/cardiac/stream", Name = "Cardiac Stream", MimeType = "application/json" }
+                    ]
+                };
+                return ValueTask.FromResult(result);
+            })
+            .WithReadResourceHandler((ctx, token) =>
+            {
+                string uri = ctx.Params?.Uri ?? "";
+                string json = uri switch
+                {
+                    "medical://devices/registry" => SerializeRegistry(_engine),
+                    "medical://telemetry/vitals/latest" => SerializeLatestVitals(_engine),
+                    "medical://telemetry/cardiac/stream" => SerializeCardiacStream(_engine),
+                    _ => throw new InvalidOperationException($"Unknown resource URI: {uri}")
+                };
+
+                var result = new ReadResourceResult
+                {
+                    Contents =
+                    [
+                        new TextResourceContents
+                        {
+                            Uri = uri,
+                            MimeType = "application/json",
+                            Text = json
+                        }
+                    ]
+                };
+                return ValueTask.FromResult(result);
+            });
 
         _webApp = builder.Build();
         _webApp.MapMcp("/mcp");
         await _webApp.StartAsync(ct);
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        if (_webApp is not null)
-        {
-            await _webApp.StopAsync();
-            await _webApp.DisposeAsync();
-        }
-    }
-}
-
-[McpServerResourceType]
-public sealed class BdreMcpResources(IDeviceEngine engine)
-{
-    [McpServerResource(UriTemplate = "medical://devices/registry", Name = "Device Registry", MimeType = "application/json")]
-    public string GetDeviceRegistry()
+    private static string SerializeRegistry(IDeviceEngine engine)
     {
         var items = engine.GetRegistry().Select(d => new
         {
@@ -66,8 +90,7 @@ public sealed class BdreMcpResources(IDeviceEngine engine)
         return JsonSerializer.Serialize(items);
     }
 
-    [McpServerResource(UriTemplate = "medical://telemetry/vitals/latest", Name = "Latest Vitals", MimeType = "application/json")]
-    public string GetLatestVitals()
+    private static string SerializeLatestVitals(IDeviceEngine engine)
     {
         var v = engine.GetLatestVitals();
         var payload = new
@@ -89,8 +112,7 @@ public sealed class BdreMcpResources(IDeviceEngine engine)
         return JsonSerializer.Serialize(payload);
     }
 
-    [McpServerResource(UriTemplate = "medical://telemetry/cardiac/stream", Name = "Cardiac Stream", MimeType = "application/json")]
-    public string GetCardiacStream()
+    private static string SerializeCardiacStream(IDeviceEngine engine)
     {
         var samples = engine.EcgBuffer.LatestN(260).Select(s => new
         {
@@ -100,20 +122,30 @@ public sealed class BdreMcpResources(IDeviceEngine engine)
         });
         return JsonSerializer.Serialize(new { sample_rate_hz = 130, samples });
     }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_webApp is not null)
+        {
+            await _webApp.StopAsync();
+            await _webApp.DisposeAsync();
+            _webApp = null;
+        }
+    }
 }
 
 [McpServerToolType]
 public sealed class BdreMcpTools(IDeviceEngine engine)
 {
     [McpServerTool(Name = "trigger_device_reading"), Description("Commands a peripheral (Omron Evolv cuff or Littmann CORE stethoscope) to capture a reading.")]
-    public async Task<string> TriggerDeviceReading(string device_type, CancellationToken ct) =>
-        JsonSerializer.Serialize(await engine.TriggerReadingAsync(device_type, ct));
+    public async Task<string> TriggerDeviceReading(string deviceType, CancellationToken ct) =>
+        JsonSerializer.Serialize(await engine.TriggerReadingAsync(deviceType, ct));
 
     [McpServerTool(Name = "query_telemetry_window"), Description("Fetches a historical slice from the circular ring buffer.")]
-    public string QueryTelemetryWindow(string metric, long start_time, int duration)
+    public string QueryTelemetryWindow(string metric, long startTime, int duration)
     {
         var buf = metric == "spo2" ? engine.Spo2Buffer : engine.EcgBuffer;
-        var samples = buf.QueryWindow(start_time, duration).Select(s => new
+        var samples = buf.QueryWindow(startTime, duration).Select(s => new
         {
             t_mono_us = s.TMonoUs,
             mv = s.Mv,
@@ -122,7 +154,7 @@ public sealed class BdreMcpTools(IDeviceEngine engine)
         return JsonSerializer.Serialize(new
         {
             metric,
-            start_time_us = start_time,
+            start_time_us = startTime,
             duration_s = duration,
             count = samples.Count(),
             samples
