@@ -26,7 +26,18 @@ internal static class PlatformServices
         services.AddSingleton<IPowerStateReader, PowerStateReader>();
         services.AddSingleton<IOneDriveFolders, OneDriveFolders>();
         services.AddSingleton<ITextFiles, TextFiles>();
-        services.AddSingleton<ITelemetryFeed, McpTelemetryClient>();
+        bool useBle = string.Equals(
+            Environment.GetEnvironmentVariable("CLINICAVT_HARDWARE")?.Trim(),
+            "ble",
+            StringComparison.OrdinalIgnoreCase);
+
+        if (useBle)
+            services.AddSingleton<IDeviceEngine, WinRtBleDeviceEngine>();
+        else
+            services.AddSingleton<IDeviceEngine, SimulatedDeviceEngine>();
+
+        services.AddSingleton<InProcessMcpTelemetryServer>();
+        services.AddSingleton<ITelemetryFeed, LocalTelemetryFeed>();
         services.AddSingleton<IPreferencesStore>(_ => new FilePreferencesStore(paths.Preferences));
         services.AddSingleton<IMetricsLog>(_ => new FileMetricsLog(paths.Metrics));
         services.AddSingleton<IExampleLibrary>(sp => new ExampleLibrary(

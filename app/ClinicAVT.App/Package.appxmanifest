@@ -48,5 +48,6 @@
     <rescap:Capability Name="runFullTrust" />
     <!-- Lists the app on the Settings microphone page. The engine enforces the toggle -->
     <DeviceCapability Name="microphone" />
+    <DeviceCapability Name="bluetooth" />
   </Capabilities>
 </Package>
