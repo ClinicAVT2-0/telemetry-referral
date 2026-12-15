@@ -61,16 +61,18 @@
                     <TextBlock FontSize="15" FontWeight="SemiBold" Text="{x:Bind ViewModel.BpDisplay, Mode=OneWay}" />
                 </StackPanel>
 
-                <!-- Live 130 Hz ECG Trace -->
+                <!-- Heart-rate-derived illustrative waveform; not measured ECG -->
                 <Border
                     Grid.Column="4"
                     Height="38"
                     Padding="4,1"
                     VerticalAlignment="Center"
                     Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                    CornerRadius="4">
+                    CornerRadius="4"
+                    ToolTipService.ToolTip="Illustrative waveform derived from heart rate; not measured ECG">
                     <Polyline
                         x:Name="EcgLine"
+                        Stretch="Fill"
                         Stroke="{ThemeResource AccentFillColorDefaultBrush}"
                         StrokeThickness="1.5" />
                 </Border>

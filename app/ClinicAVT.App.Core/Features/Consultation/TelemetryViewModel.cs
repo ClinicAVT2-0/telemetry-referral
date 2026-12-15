@@ -13,7 +13,7 @@ public sealed class TelemetryViewModel : INotifyPropertyChanged
     private readonly ITelemetryFeed _feed;
     private readonly IUiDispatcher _dispatcher;
 
-    private string _statusBadge = "BDRE Offline";
+    private string _statusBadge = "BDRE offline";
     private string _hrDisplay = "-- bpm";
     private string _spo2Display = "-- %";
     private string _bpDisplay = "---/-- mmHg";
@@ -118,11 +118,27 @@ public sealed class TelemetryViewModel : INotifyPropertyChanged
             }
 
             var v = _feed.LatestVitals;
-            StatusBadge = "BDRE Live (MCP)";
-            HrDisplay = $"{v.HrBpm} bpm";
-            SpO2Display = $"{v.SpO2Pct}%";
-            BpDisplay = $"{v.BpSys}/{v.BpDia}";
-            SqiDisplay = $"SQI {v.Sqi:F2}";
+            bool isLive = v.Scenario == "live_ble";
+
+            StatusBadge = isLive
+                ? (v.HrBpm > 0 ? "BLE • receiving" : "BLE • awaiting")
+                : "BDRE Simulated";
+
+            HrDisplay = v.HrBpm > 0
+                ? $"{v.HrBpm} bpm"
+                : "-- bpm";
+
+            SpO2Display = v.SpO2Pct > 0
+                ? $"{v.SpO2Pct}%"
+                : "-- %";
+
+            BpDisplay = v.BpSys > 0 && v.BpDia > 0
+                ? $"{v.BpSys}/{v.BpDia}"
+                : "---/--";
+
+            SqiDisplay = v.HrBpm > 0
+                ? $"SQI {v.Sqi:F2}"
+                : "SQI --";
 
             if (v.Alerts.Count > 0)
             {
@@ -135,7 +151,9 @@ public sealed class TelemetryViewModel : INotifyPropertyChanged
                 AlertBannerText = "";
             }
 
-            EcgPointsData = BuildPolylinePoints(_feed.RecentEcg, width: 220, height: 36);
+            EcgPointsData = isLive && v.HrBpm <= 0
+            ? ""
+            : BuildPolylinePoints(_feed.RecentEcg, width: 220, height: 36);
         });
     }
 
@@ -153,7 +171,7 @@ public sealed class TelemetryViewModel : INotifyPropertyChanged
             double x = i * stepX;
             double norm = Math.Clamp((samples[i].Mv - minMv) / spanMv, 0.0, 1.0);
             double y = height * (1.0 - norm);
-            coords[i] = $"{x:F1},{y:F1}";
+            coords[i] = FormattableString.Invariant($"{x:F1},{y:F1}");
         }
         return string.Join(' ', coords);
     }

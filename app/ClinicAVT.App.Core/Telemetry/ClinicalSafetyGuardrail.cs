@@ -60,7 +60,7 @@ public sealed class ClinicalSafetyGuardrail
                 return _activeAlerts.Values.ToList();
             }
 
-            if (hrBpm > HrHighBpm || hrBpm < HrLowBpm)
+            if (hrBpm > 0 && (hrBpm > HrHighBpm || hrBpm < HrLowBpm))
             {
                 if (_hrBreachStartUs is null)
                 {
@@ -82,7 +82,7 @@ public sealed class ClinicalSafetyGuardrail
                 _activeAlerts.Remove("hr");
             }
 
-            if (spo2Pct < Spo2LowPct)
+            if (spo2Pct > 0 && spo2Pct < Spo2LowPct)
             {
                 if (_spo2BreachStartUs is null)
                 {

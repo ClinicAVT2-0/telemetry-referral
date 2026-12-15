@@ -44,7 +44,7 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
     private long _omronLastSyncUs;
 
     private int _hrBpm;
-    private int _spo2Pct = 98;
+    private const int Spo2Pct = 0; // unavailable till we get a BT pulse oximeter
     private int _bpSys;
     private int _bpDia;
     private double _sqi;
@@ -269,6 +269,8 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
             device?.Dispose();
             _polarConnected = false;
             _sqi = 0.0;
+            _hrBpm = 0;
+            Guardrail.Reset();
             Updated?.Invoke(this, EventArgs.Empty);
             await Task.Delay(3000, ct);
             Interlocked.Exchange(ref _polarBusy, 0);
@@ -296,8 +298,7 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
         bool goodContact = !contactSupported || contactDetected;
         _sqi = (goodContact && hr > 0) ? 0.96 : 0.25;
 
-        Spo2Buffer.Append(tUs, _spo2Pct, _sqi);
-        if (hr > 0) Guardrail.Evaluate(tUs, _hrBpm, _spo2Pct, _sqi);
+        if (hr > 0) Guardrail.Evaluate(tUs, _hrBpm, Spo2Pct, _sqi);
         Updated?.Invoke(this, EventArgs.Empty);
     }
 
@@ -416,7 +417,6 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
                 bool noisy = _sqi < 0.85;
                 var (mv, isRPeak) = EcgSynthesizer.Synthesize(tSec, _hrBpm, noisy);
                 EcgBuffer.Append(tUs, mv, _sqi);
-                if (isRPeak && !noisy) Guardrail.RecordRPeak(tUs);
                 if (tick % 13 == 0) Updated?.Invoke(this, EventArgs.Empty);
             }
             tick++;
@@ -428,12 +428,12 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
     public VitalsFrame GetLatestVitals()
     {
         long nowUs = MonotonicClock.NowUs();
-        var alerts = Guardrail.Evaluate(nowUs, _hrBpm, _spo2Pct, _sqi)
+        var alerts = Guardrail.Evaluate(nowUs, _hrBpm, Spo2Pct, _sqi)
             .Concat(_manualAlerts)
             .Select(a => a.ToSummary())
             .ToList();
 
-        return new VitalsFrame(nowUs, Scenario, _hrBpm, _spo2Pct, _bpSys, _bpDia, _sqi, alerts);
+        return new VitalsFrame(nowUs, Scenario, _hrBpm, Spo2Pct, _bpSys, _bpDia, _sqi, alerts);
     }
 
     public IReadOnlyList<PeripheralInfo> GetRegistry() => new[]
