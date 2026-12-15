@@ -8,6 +8,7 @@ using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
+using ClinicAVT.App.Adapters.BDRE.Discovery;
 using ClinicAVT.App.Core.Ports;
 using ClinicAVT.App.Core.Telemetry;
 using Windows.Devices.Bluetooth;
@@ -55,6 +56,7 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
     public CircularTelemetryBuffer Spo2Buffer { get; } = new(1.0, 3600);
     public ClinicalSafetyGuardrail Guardrail { get; } = new();
     public IReadOnlyList<DetailedClinicalAlert> ManualAlerts => _manualAlerts;
+    private readonly BleAdvertisementCache _advertisementCache = new();
 
     public event EventHandler? Updated;
     
@@ -116,15 +118,27 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
         BluetoothLEAdvertisementWatcher sender,
         BluetoothLEAdvertisementReceivedEventArgs args)
     {
-        string mac = FormatMac(args.BluetoothAddress);
-        string name = args.Advertisement.LocalName ?? "";
-        var uuids = args.Advertisement.ServiceUuids;
+        ulong address = args.BluetoothAddress;
+        string mac = FormatMac(address);
+
+        string rawName = args.Advertisement.LocalName ?? "";
+        var rawUuids = args.Advertisement.ServiceUuids;
 
         Log(
-            $"ADVERTISEMENT | MAC={mac} | Name='{name}' | " +
+            $"ADVERTISEMENT | MAC={mac} | Name='{rawName}' | " +
             $"RSSI={args.RawSignalStrengthInDBm} | " +
             $"Type={args.AdvertisementType} | " +
-            $"UUIDs=[{string.Join(", ", uuids)}]");
+            $"UUIDs=[{string.Join(", ", rawUuids)}]");
+
+        var candidate = _advertisementCache.Observe(
+            address,
+            rawName,
+            rawUuids,
+            args.RawSignalStrengthInDBm
+        );
+
+        string name = candidate.LocalName;
+        var uuids = candidate.AdvertisedServices;
 
         bool isPolar = !string.IsNullOrEmpty(_polarAddrFilter)
             ? mac == _polarAddrFilter
@@ -138,23 +152,32 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
             || name.Contains("hem-7600t", StringComparison.OrdinalIgnoreCase);
 
         if (isPolar)
-            Log($"POLAR MATCH | MAC={mac} | Busy={_polarBusy}");
+        {
+            Log(
+                $"POLAR MATCH | MAC={mac} | Busy={_polarBusy} | " +
+                $"MergedName='{name}' | " +
+                $"MergedUUIDs=[{string.Join(", ", uuids)}]");
+        }
 
         if (isOmron)
-            Log($"OMRON MATCH | MAC={mac} | Busy={_omronBusy}");
+        {
+            Log(
+                $"OMRON MATCH | MAC={mac} | Busy={_omronBusy} | " +
+                $"MergedName='{name}' | " +
+                $"MergedUUIDs=[{string.Join(", ", uuids)}]");
+        }
 
         if (isPolar && Interlocked.CompareExchange(ref _polarBusy, 1, 0) == 0)
         {
             Log($"Starting Polar session for {mac}.");
-            _ = Task.Run(() => RunPolarSessionAsync(args.BluetoothAddress));
+            _ = Task.Run(() => RunPolarSessionAsync(address));
         }
         else if (isOmron && Interlocked.CompareExchange(ref _omronBusy, 1, 0) == 0)
         {
             Log($"Starting Omron session for {mac}.");
-            _ = Task.Run(() => RunOmronSessionAsync(args.BluetoothAddress));
+            _ = Task.Run(() => RunOmronSessionAsync(address));
         }
     }
-
     private async Task RunPolarSessionAsync(ulong btAddress, CancellationToken ct = default)
     {
         BluetoothLEDevice? device = null;
