@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Text;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Globalization;
@@ -16,6 +18,7 @@ namespace ClinicAVT.App.Adapters;
 
 public sealed class WinRtBleDeviceEngine : IDeviceEngine
 {
+
     private static readonly Guid HrServiceUuid = Guid.Parse("0000180d-0000-1000-8000-00805f9b34fb");
     private static readonly Guid HrMeasurementUuid = Guid.Parse("00002a37-0000-1000-8000-00805f9b34fb");
     private static readonly Guid BatteryLevelUuid = Guid.Parse("00002a19-0000-1000-8000-00805f9b34fb");
@@ -54,6 +57,32 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
     public IReadOnlyList<DetailedClinicalAlert> ManualAlerts => _manualAlerts;
 
     public event EventHandler? Updated;
+    
+    private static readonly object LogLock = new();
+
+    private static readonly string LogPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "ClinicAVT",
+        "ble-diagnostics.log");
+
+    private static void Log(string message)
+    {
+        try
+        {
+            lock (LogLock)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+                File.AppendAllText(
+                    LogPath,
+                    $"[{DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}",
+                    Encoding.UTF8);
+            }
+        }
+        catch
+        {
+            // Diagnostics must never interrupt BLE operation.
+        }
+    }
 
     public WinRtBleDeviceEngine()
     {
@@ -64,38 +93,64 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
     public Task StartAsync(CancellationToken ct = default)
     {
         if (_watcher is not null) return Task.CompletedTask;
+
+        Log("Starting BLE watcher.");
+
         _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
-        _watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
+        _watcher = new BluetoothLEAdvertisementWatcher
+        {
+            ScanningMode = BluetoothLEScanningMode.Active
+        };
+
         _watcher.Received += OnAdvertisementReceived;
         _watcher.Start();
+
+        Log($"BLE watcher status after Start(): {_watcher.Status}");
 
         _ecgTask = Task.Run(() => EcgRenderLoopAsync(_cts.Token), _cts.Token);
         return Task.CompletedTask;
     }
 
-    private void OnAdvertisementReceived(BluetoothLEAdvertisementWatcher sender, BluetoothLEAdvertisementReceivedEventArgs args)
+    private void OnAdvertisementReceived(
+        BluetoothLEAdvertisementWatcher sender,
+        BluetoothLEAdvertisementReceivedEventArgs args)
     {
         string mac = FormatMac(args.BluetoothAddress);
         string name = args.Advertisement.LocalName ?? "";
         var uuids = args.Advertisement.ServiceUuids;
 
+        Log(
+            $"ADVERTISEMENT | MAC={mac} | Name='{name}' | " +
+            $"RSSI={args.RawSignalStrengthInDBm} | " +
+            $"Type={args.AdvertisementType} | " +
+            $"UUIDs=[{string.Join(", ", uuids)}]");
+
         bool isPolar = !string.IsNullOrEmpty(_polarAddrFilter)
             ? mac == _polarAddrFilter
-            : uuids.Contains(HrServiceUuid) && name.Contains("polar", StringComparison.OrdinalIgnoreCase);
+            : uuids.Contains(HrServiceUuid) &&
+            name.Contains("polar", StringComparison.OrdinalIgnoreCase);
 
         bool isOmron = !string.IsNullOrEmpty(_omronAddrFilter)
             ? mac == _omronAddrFilter
             : uuids.Contains(BpServiceUuid)
-              || name.StartsWith("blesmart_0000", StringComparison.OrdinalIgnoreCase)
-              || name.Contains("hem-7600t", StringComparison.OrdinalIgnoreCase);
+            || name.StartsWith("blesmart_0000", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("hem-7600t", StringComparison.OrdinalIgnoreCase);
+
+        if (isPolar)
+            Log($"POLAR MATCH | MAC={mac} | Busy={_polarBusy}");
+
+        if (isOmron)
+            Log($"OMRON MATCH | MAC={mac} | Busy={_omronBusy}");
 
         if (isPolar && Interlocked.CompareExchange(ref _polarBusy, 1, 0) == 0)
         {
+            Log($"Starting Polar session for {mac}.");
             _ = Task.Run(() => RunPolarSessionAsync(args.BluetoothAddress));
         }
         else if (isOmron && Interlocked.CompareExchange(ref _omronBusy, 1, 0) == 0)
         {
+            Log($"Starting Omron session for {mac}.");
             _ = Task.Run(() => RunOmronSessionAsync(args.BluetoothAddress));
         }
     }
@@ -110,6 +165,10 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
         try
         {
             device = await BluetoothLEDevice.FromBluetoothAddressAsync(btAddress);
+
+            Log($"POLAR DEVICE | Null={device is null}" +
+                (device is null ? "" : $" | Name={device.Name} | ConnectionStatus={device.ConnectionStatus}"));
+
             if (device is null) return;
 
             device.ConnectionStatusChanged += (d, _) =>
@@ -118,13 +177,31 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
                     disconnected.TrySetResult(true);
             };
 
-            var servicesRes = await device.GetGattServicesForUuidAsync(HrServiceUuid, BluetoothCacheMode.Uncached);
-            hrService = servicesRes.Services.Count > 0 ? servicesRes.Services[0] : null;
-            if (hrService is null) return;
+            var servicesRes = await device.GetGattServicesForUuidAsync(
+                HrServiceUuid, BluetoothCacheMode.Uncached);
 
-            var charsRes = await hrService.GetCharacteristicsForUuidAsync(HrMeasurementUuid, BluetoothCacheMode.Uncached);
+            Log($"POLAR HR SERVICE | Status={servicesRes.Status} | Count={servicesRes.Services.Count}");
+
+            hrService = servicesRes.Services.Count > 0 ? servicesRes.Services[0] : null;
+
+            if (hrService is null)
+            {
+                Log("POLAR FAILED | Heart Rate service not found.");
+                return;
+            }
+
+            var charsRes = await hrService.GetCharacteristicsForUuidAsync(
+                HrMeasurementUuid, BluetoothCacheMode.Uncached);
+
+            Log($"POLAR HR CHARACTERISTIC | Status={charsRes.Status} | Count={charsRes.Characteristics.Count}");
+
             hrChar = charsRes.Characteristics.Count > 0 ? charsRes.Characteristics[0] : null;
-            if (hrChar is null) return;
+
+            if (hrChar is null)
+            {
+                Log("POLAR FAILED | Heart Rate Measurement characteristic not found.");
+                return;
+            }
 
             // Optional battery level
             var battSvcRes = await device.GetGattServicesForUuidAsync(GattServiceUuids.Battery, BluetoothCacheMode.Uncached);
@@ -141,20 +218,26 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
             }
 
             hrChar.ValueChanged += OnPolarHrValueChanged;
+
             var status = await hrChar.WriteClientCharacteristicConfigurationDescriptorAsync(
                 GattClientCharacteristicConfigurationDescriptorValue.Notify);
+
+            Log($"POLAR NOTIFICATION SUBSCRIPTION | Status={status}");
 
             if (status == GattCommunicationStatus.Success)
             {
                 _polarConnected = true;
                 LastError = null;
                 Updated?.Invoke(this, EventArgs.Empty);
+
+                Log("POLAR CONNECTED | Waiting for disconnection.");
                 await disconnected.Task.WaitAsync(ct);
             }
         }
         catch (Exception ex)
         {
             LastError = $"Polar BLE: {ex.Message}";
+            Log($"POLAR EXCEPTION | {ex}");
         }
         finally
         {
@@ -173,6 +256,8 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
     {
         byte[] data = args.CharacteristicValue.ToArray();
         if (data.Length < 2) return;
+
+        Log($"POLAR HR NOTIFICATION | Received {data.Length} bytes.");
 
         byte flags = data[0];
         bool hrUint16 = (flags & 0x01) != 0;
@@ -203,32 +288,63 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
         try
         {
             device = await BluetoothLEDevice.FromBluetoothAddressAsync(btAddress);
-            if (device is null) return;
 
+            Log($"OMRON DEVICE | Null={device is null}" +
+                (device is null ? "" : $" | Name={device.Name} | ConnectionStatus={device.ConnectionStatus}"));
+
+            if (device is null) return;
+            
             // Write Current Time (0x2A2B) to satisfy Omron bonding handshake
             var ctsRes = await device.GetGattServicesForUuidAsync(GattServiceUuids.CurrentTime, BluetoothCacheMode.Uncached);
             if (ctsRes.Services.Count > 0)
             {
                 using var ctsSvc = ctsRes.Services[0];
-                var ctCharRes = await ctsSvc.GetCharacteristicsForUuidAsync(CurrentTimeUuid, BluetoothCacheMode.Uncached);
+                var ctCharRes = await ctsSvc.GetCharacteristicsForUuidAsync(
+                    CurrentTimeUuid, BluetoothCacheMode.Uncached);
+
+                Log($"OMRON CURRENT TIME CHARACTERISTIC | Status={ctCharRes.Status} | Count={ctCharRes.Characteristics.Count}");
+
                 if (ctCharRes.Characteristics.Count > 0)
                 {
-                    await ctCharRes.Characteristics[0].WriteValueAsync(BuildCurrentTimeBytes().AsBuffer(), GattWriteOption.WriteWithResponse);
+                    var writeResult = await ctCharRes.Characteristics[0].WriteValueWithResultAsync(
+                        BuildCurrentTimeBytes().AsBuffer(),
+                        GattWriteOption.WriteWithResponse);
+
+                    Log($"OMRON CURRENT TIME WRITE | Status={writeResult.Status}");
                 }
             }
 
-            var bpSvcRes = await device.GetGattServicesForUuidAsync(BpServiceUuid, BluetoothCacheMode.Uncached);
-            bpService = bpSvcRes.Services.Count > 0 ? bpSvcRes.Services[0] : null;
-            if (bpService is null) return;
+            var bpSvcRes = await device.GetGattServicesForUuidAsync(
+                BpServiceUuid, BluetoothCacheMode.Uncached);
 
-            var bpCharRes = await bpService.GetCharacteristicsForUuidAsync(BpMeasurementUuid, BluetoothCacheMode.Uncached);
+            Log($"OMRON BP SERVICE | Status={bpSvcRes.Status} | Count={bpSvcRes.Services.Count}");
+
+            bpService = bpSvcRes.Services.Count > 0 ? bpSvcRes.Services[0] : null;
+
+            if (bpService is null)
+            {
+                Log("OMRON FAILED | Blood Pressure service not found.");
+                return;
+            }
+
+            var bpCharRes = await bpService.GetCharacteristicsForUuidAsync(
+                BpMeasurementUuid, BluetoothCacheMode.Uncached);
+
+            Log($"OMRON BP CHARACTERISTIC | Status={bpCharRes.Status} | Count={bpCharRes.Characteristics.Count}");
+
             bpChar = bpCharRes.Characteristics.Count > 0 ? bpCharRes.Characteristics[0] : null;
-            if (bpChar is null) return;
+
+            if (bpChar is null)
+            {
+                Log("OMRON FAILED | Blood Pressure Measurement characteristic not found.");
+                return;
+            }
 
             bpChar.ValueChanged += (_, args) =>
             {
                 byte[] data = args.CharacteristicValue.ToArray();
                 if (data.Length < 7) return;
+                Log($"OMRON BP NOTIFICATION | Received {data.Length} bytes.");
                 _bpSys = (int)Math.Round(ParseSfloat(data.AsSpan(1, 2)));
                 _bpDia = (int)Math.Round(ParseSfloat(data.AsSpan(3, 2)));
                 _omronLastSyncUs = MonotonicClock.NowUs();
@@ -238,8 +354,10 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
             };
 
             // Omron 0x2A35 uses Indications
-            await bpChar.WriteClientCharacteristicConfigurationDescriptorAsync(
+            var indicationStatus = await bpChar.WriteClientCharacteristicConfigurationDescriptorAsync(
                 GattClientCharacteristicConfigurationDescriptorValue.Indicate);
+
+            Log($"OMRON INDICATION SUBSCRIPTION | Status={indicationStatus}");
 
             var timeoutTask = Task.Delay(8000, ct);
             if (await Task.WhenAny(received.Task, timeoutTask) == received.Task)
@@ -250,9 +368,11 @@ public sealed class WinRtBleDeviceEngine : IDeviceEngine
         catch (Exception ex)
         {
             LastError = $"Omron BLE: {ex.Message}";
+            Log($"OMRON EXCEPTION | {ex}");
         }
         finally
         {
+            Log("OMRON SESSION ENDING.");
             bpService?.Dispose();
             device?.Dispose();
             await Task.Delay(6000, ct);
